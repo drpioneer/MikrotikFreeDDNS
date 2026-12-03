@@ -1,13 +1,14 @@
 # Script for updating DDNS records on FreeDNS.afraid.org
 # Script uses ideas by Chupakabra303 # http://habrahabr.ru/post/270719/
-# tested on ROS 6.49.23 & 7.25.1
-# updated 2026/11/19
+# tested on ROS 6.49.23 & 7.25.2
+# updated 2026/12/03
 
 :global scriptDdns; # flag of running script: false=in progress, true=idle
-:global lastIP;
+:global lastIP; # last public IP address
 :do {
+
   :local dmnDNS "aaa.xyz.com"
-  :local subDmnHsh "TElRcWlwRzNYMHNnZ2NCR5VmiE92a2pnOjE5MTg19DM4"
+  :local subDmnHsh "TElRoa25xU1lHNnZ25WXVoa25xE92a2pnOjE5MTg19DG3"
 
   # search of interface-list gateway
   :local GwFinder do={ # no input parameters
@@ -47,7 +48,7 @@
       } else={:put "No response received"}}
     :return "Unknown"}
 
-  # check for suitable IP
+  # check for a private IP
   :local SuitableIP do={
     :if ([:len $1]=0) do={:return false}
     :if ($1~"0.0.0.0") do={:return false}
@@ -72,16 +73,19 @@
       :do {:set currIP [/ip dhcp-client get [find interface=$ifcWAN] address]} on-error={}
       :put "Gateway interface: '$ifcWAN' with comment: '$remark'"
       :if ([:len $currIP]!=0) do={
-        :set $currIP [:pick $currIP 0 [:find $currIP "/"]]
-        :if (![$SuitableIP $currIP]) do={:put "IP '$currIP' is unsuitable"; :set $currIP [$ExtIP]}; }
+        :set currIP [:pick $currIP 0 [:find $currIP "/"]]
+        :if (![$SuitableIP $currIP]) do={:put "IP '$currIP' is private"; :set $currIP [$ExtIP]}; }
       :put "External IP: '$currIP'"} else={:put "External IPv4-address & gateway not found!"}
     :local msg ">>> External IP '$currIP' on '$ifcWAN' comment '$remark'"
     :if ([:len $currIP]>0 && $currIP!="Unknown" && $currIP!=$lastIP) do={
-      :set lastIP $currIP
       :set msg "$msg changed for '$dmnDNS' (old IP '$lastIP')"
       :log warning ">>> DynDNS: old IP '$lastIP' of '$dmnDNS' change to IP '$currIP' on '$ifcWAN' ($remark)"
-      :local url "http://freedns.afraid.org/dynamic/update.php\?$subDmnHsh&address=$currIP"
-      /tool fetch http-method=get url=$url keep-result=no;  # methods: 'get', 'put' or 'post'
+      :local url "https://freedns.afraid.org/dynamic/update.php\?$subDmnHsh&address=$currIP"
+      :local httpResp ""; :local method "put"; # or "post" or "get"
+      :do {:set httpResp [/tool fetch mode=https http-method=$method url=$url as-value output=user]} on-error={}
+      :put ("Answer from freedns.afraid.org:")
+      :put ($httpResp)
+      :set lastIP $currIP
     } else={:set msg "$msg nothing has changed"}
     :put $msg
     :set scriptDdns true
